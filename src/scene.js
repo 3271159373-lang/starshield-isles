@@ -1,4 +1,5 @@
 function icon(id,x,y,size){
+  if(id===17&&!art.tiles){star(x,y,size*.42,gold);return}
   const sheet=id===17?'tiles':'icons';
   const index=id===17?11:id;
   const f=frames[sheet][index];
@@ -81,7 +82,7 @@ function drawCavernWalls(){
   const y=scene.top;
   rect(scene.cam-14,y-16,W+35,H+36,'#0c1734');
   ctx.globalAlpha=.61;
-  ctx.drawImage(art.world,0,0,art.world.width,559,x-20,y-16,W+660,H+48);
+  ctx.drawImage(art.world,0,0,art.world.width,art.world.height*.745,x-20,y-16,W+660,H+48);
   ctx.globalAlpha=1;
   const gradient=ctx.createLinearGradient(0,BASE*T,0,(ROWS-4)*T);
   gradient.addColorStop(0,'#11163696');gradient.addColorStop(1,area===2?'#42143dbb':'#060728af');
@@ -129,7 +130,7 @@ function drawTerrain(){
       if(tool==='build')rect(center(i)-2,center(j)-2,4,4,'#ffffffaa');
     }
   }
-  const target=pointer??(tool==='pick'?targetBlock():null);
+  const target=pointer||(tool==='pick'?targetBlock():null);
   if(target&&inReach(target.i,target.j)){
     ctx.strokeStyle=tool==='build'?cyan:gold;ctx.lineWidth=4;
     ctx.strokeRect(target.i*T+1,target.j*T+1,T-2,T-2);

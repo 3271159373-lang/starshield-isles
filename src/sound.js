@@ -52,13 +52,19 @@ function playSound(id){
 }
 let musicBus, nextBeat=0, beat=0, lastTune='';
 function enableAudio(){
-  if(!window.AudioContext)return;
-  if(!audioContext){
-    audioContext=new AudioContext();
-    musicBus=audioContext.createGain();musicBus.connect(audioContext.destination);
-    nextBeat=audioContext.currentTime;adjustMusic();
+  const Context=window.AudioContext||window.webkitAudioContext;
+  if(!Context)return;
+  try{
+    if(!audioContext){
+      audioContext=new Context();
+      musicBus=audioContext.createGain();musicBus.connect(audioContext.destination);
+      nextBeat=audioContext.currentTime;adjustMusic();
+    }
+    if(audioContext.state==='suspended')Promise.resolve(audioContext.resume()).catch(()=>{});
+  }catch{
+    // Audio is optional. Keep accepting touch input if the host blocks it.
+    audioContext=null;musicBus=null;
   }
-  if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
 }
 function adjustMusic(){
   if(!musicBus)return;
@@ -80,13 +86,13 @@ function voice(midi,t,d,volume,type){
 function scheduleMusic(){
   if(!audioContext||mutedMusic||document.hidden||audioContext.state!=='running')return;
   const battle=page==='game'&&scene.boss;
-  const key=(area??0)+(battle?'battle':'calm');
+  const key=(area||0)+(battle?'battle':'calm');
   if(lastTune!==key){beat=0;lastTune=key}
   const now=audioContext.currentTime;
   nextBeat=Math.max(nextBeat,now);
   while(nextBeat<now+.12){
     const bar=Math.floor(beat/8)%4, index=beat%8;
-    const chord=tunes[area??0][bar];
+    const chord=tunes[area||0][bar];
     if(!index||index===4)voice(chord[0]-12,nextBeat,1.4,.083,'sine');
     const pace=battle?.181:area===1?.325:.287;
     const tone=chord[index]+(beat%64>31&&index>=3?12:0);

@@ -32,7 +32,7 @@ async function fullscreen(){
   }catch{if(scene)notice('浏览器未开启全屏')}
 }
 function act(id){
-  if(!id)return;
+  if(!id||launching)return;
   if(id==='expand'){fullscreen();return}
   if(id==='primary'){
     if(page==='title')id='start';
@@ -41,15 +41,11 @@ function act(id){
     else if(page!=='game'&&page!=='new')id='back';
   }
   if(id==='back'||id==='pause'){back();return}
-  if(id==='start'){
-    if(save)loadIsland(save.index,true);else startAdventure();
-    sound('charge');return;
-  }
+  if(id==='start'||id==='confirm'){enterAdventure(id==='confirm');return}
   if(id==='home'){
     writeProgress();scene=null;switchPage('title');return;
   }
   if(['settings','guide','new'].includes(id)){showMenu(id);return}
-  if(id==='confirm'){startAdventure();return}
   if(id==='cycle'){switchPage('confirmCycle');return}
   if(id==='beginCycle'){newCycle();return}
   if(id==='journal'){switchPage('journal');return}
@@ -87,41 +83,65 @@ function coords(e){
   return {x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height};
 }
 function which(point){
-  return buttons.find(b=>point.x>=b.x&&point.y>=b.y&&point.x<=b.x+b.w&&point.y<=b.y+b.h)?.id;
+  const hit=buttons.find(b=>point.x>=b.x&&point.y>=b.y&&point.x<=b.x+b.w&&point.y<=b.y+b.h);
+  return hit&&hit.id;
 }
 function selectTile(e,pos){
   const i=cell(pos.x+scene.cam),j=cell(pos.y+scene.top);
-  if(pointer?.i===i&&pointer?.j===j&&pointer.active)return;
+  if(pointer&&pointer.i===i&&pointer.j===j&&pointer.active)return;
   pointer={i,j,id:e.pointerId,active:true};
   if(tool==='build'||e.button===2){
     buildBlock(i,j);pointer.active=false;
   }else if(canBreak(i,j))useAction();
   else if(!inReach(i,j))notice('靠近后再挖掘',.85);
 }
-function install(){
-  canvas.addEventListener('pointerdown',e=>{
-    e.preventDefault();canvas.setPointerCapture(e.pointerId);enableAudio();
-    const pt=coords(e),key=which(pt);
-    if(key)press(e.pointerId,key);
-    else if(page==='game'&&!scene.boss)selectTile(e,pt);
-  });
-  canvas.addEventListener('pointermove',e=>{
-    hover=coords(e);drawNeeded=true;
-    const key=which(hover);
-    canvas.style.cursor=key?'pointer':page==='game'?'crosshair':'default';
-    if(page!=='game')return;
-    if(held.has(e.pointerId)&&['left','right',''].includes(held.get(e.pointerId))){
-      held.set(e.pointerId,key==='left'||key==='right'?key:'');
-    }else if(pointer?.id===e.pointerId&&e.buttons&&!key&&!scene.boss){
-      if(tool!=='build'||cell(hover.x+scene.cam)!==pointer.i||cell(hover.y+scene.top)!==pointer.j)selectTile(e,hover);
-    }
-  });
-  for(const type of ['pointerup','pointercancel','lostpointercapture']){
-    canvas.addEventListener(type,e=>{
-      held.delete(e.pointerId);
-      if(pointer?.id===e.pointerId)pointer=null;
-    });
+function beginPress(e){
+  enableAudio();
+  const pt=coords(e),key=which(pt);
+  if(key)press(e.pointerId,key);
+  else if(page==='game'&&!scene.boss)selectTile(e,pt);
+}
+function movePress(e){
+  hover=coords(e);drawNeeded=true;
+  const key=which(hover);
+  canvas.style.cursor=key?'pointer':page==='game'?'crosshair':'default';
+  if(page!=='game')return;
+  if(held.has(e.pointerId)&&['left','right',''].includes(held.get(e.pointerId))){
+    held.set(e.pointerId,key==='left'||key==='right'?key:'');
+  }else if(pointer&&pointer.id===e.pointerId&&e.buttons&&!key&&!scene.boss){
+    if(tool!=='build'||cell(hover.x+scene.cam)!==pointer.i||cell(hover.y+scene.top)!==pointer.j)selectTile(e,hover);
   }
+}
+function endPress(e){
+  held.delete(e.pointerId);
+  if(pointer&&pointer.id===e.pointerId)pointer=null;
+}
+function installTouch(){
+  const actions={touchstart:beginPress,touchmove:movePress,touchend:endPress,touchcancel:endPress};
+  for(const [name,handler] of Object.entries(actions)){
+    canvas.addEventListener(name,event=>{
+      event.preventDefault();
+      for(const touch of Array.from(event.changedTouches)){
+        handler({pointerId:touch.identifier,clientX:touch.clientX,clientY:touch.clientY,buttons:1});
+      }
+    },{passive:false});
+  }
+}
+function installPointer(){
+  canvas.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    // Embedded browsers can reject pointer capture during the first tap.
+    try{canvas.setPointerCapture(e.pointerId)}catch{}
+    beginPress(e);
+  });
+  canvas.addEventListener('pointermove',movePress);
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    canvas.addEventListener(type,endPress);
+  }
+}
+function install(){
+  if(window.PointerEvent)installPointer();
+  else installTouch();
   window.addEventListener('keydown',e=>{
     const key=codes[e.code];if(!key)return;
     e.preventDefault();if(e.repeat)return;
@@ -159,21 +179,91 @@ function loop(now){
     }
   }else{
     accumulator=0;
-    if(scene?.timer>0){scene.timer-=delta;drawNeeded=true}
+    if(scene&&scene.timer>0){scene.timer-=delta;drawNeeded=true}
   }
   if(drawNeeded||page!==lastMenu||['title','game','map','victory'].includes(page)){
     paint();drawNeeded=false;lastMenu=page;
   }
   scheduleMusic();requestAnimationFrame(loop);
 }
-async function init(){
-  await Promise.all(Object.entries(files).map(async([name,url])=>{
-    const image=new Image();image.src=url;await image.decode();art[name]=image;
+const menuArt=['cover','emblem','icons'];
+const islandArt=Object.keys(files).filter(name=>!menuArt.includes(name));
+let launching=false,preload;
+
+function openImage(src,timeout){
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    const timer=setTimeout(()=>{
+      image.onload=image.onerror=null;
+      image.removeAttribute('src');
+      reject(new Error('Image load timeout'));
+    },timeout);
+    image.onload=()=>{
+      clearTimeout(timer);
+      resolve(image);
+    };
+    image.onerror=()=>{
+      clearTimeout(timer);
+      reject(new Error('Image load failed'));
+    };
+    image.src=src;
+  });
+}
+async function loadImage(name){
+  const {src,width,height}=files[name];
+  let image;
+  try{
+    image=await openImage(src,10000);
+  }catch(error){
+    if(src.startsWith('data:'))throw error;
+    image=await openImage('src/art/'+name+'.png',15000);
+  }
+  // Both the compressed sheets and the original PNGs use the same source coordinates.
+  if(frames[name]){
+    const sx=image.naturalWidth/width,sy=image.naturalHeight/height;
+    frames[name]=frames[name].map(([x,y,w,h])=>[x*sx,y*sy,w*sx,h*sy]);
+  }
+  art[name]=image;
+}
+function showProgress(list){
+  const count=list.filter(name=>art[name]).length;
+  gameLoader.wait(list===menuArt?'正在加载首页':'正在加载岛屿',count,list.length);
+}
+async function loadGroup(list){
+  await Promise.all(list.map(async name=>{
+    if(!art[name])await loadImage(name);
+    if(list===menuArt||launching)showProgress(list);
   }));
-  readProgress();install();document.getElementById('loading').remove();paint();
+}
+async function enterAdventure(newGame){
+  launching=true;
+  try{
+    if(!islandArt.every(name=>art[name]))showProgress(islandArt);
+    const success=await preload;
+    if(!success){
+      gameLoader.fail('岛屿图片加载失败');
+      return;
+    }
+    if(save&&!newGame)loadIsland(save.index,true);
+    else startAdventure();
+    paint();
+    gameLoader.hide();
+    sound('charge');
+  }catch(error){
+    console.error(error);gameLoader.fail('进入岛屿时出错');
+  }finally{launching=false}
+}
+async function init(){
+  showProgress(menuArt);
+  await loadGroup(menuArt);
+  readProgress();
+  paint();
+  install();
+  gameLoader.hide();
   requestAnimationFrame(loop);
+  preload=loadGroup(islandArt).then(()=>true,()=>false);
 }
 const ready=init().catch(error=>{
-  document.getElementById('loading').textContent='加载失败，请用新版浏览器打开游戏。';
-  throw error;
+  console.error(error);
+  gameLoader.fail('首页加载失败');
 });

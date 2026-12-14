@@ -1,7 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const sharp = require('sharp');
 process.chdir(__dirname);
+const pages=process.argv.includes('--pages');
 
 async function atlas(file, grid) {
   const {data,info}=await sharp(file).raw().toBuffer({resolveWithObject:true});
@@ -25,11 +27,23 @@ async function atlas(file, grid) {
 async function build(){
   const files={},frames={};
   const sheets={knight:4,props:3,tiles:4,icons:4,foes:4};
+  const sizes={knight:928,props:936,tiles:1320,icons:552,foes:1120,
+    world:1720,meadow:1640,lava:1640,cover:1280,emblem:760};
+  if(pages)fs.mkdirSync('../assets',{recursive:true});
   for(const name of [...Object.keys(sheets),'world','meadow','lava','cover','emblem']){
     const file=path.join('art',name+'.png');
     if(sheets[name])frames[name]=await atlas(file,sheets[name]);
-    const bytes=await sharp(file).webp({quality:sheets[name]?93:89,alphaQuality:98,effort:4}).toBuffer();
-    files[name]='data:image/webp;base64,'+bytes.toString('base64');
+    const image=sharp(file);
+    const {width,height}=await image.metadata();
+    const bytes=await image.resize({width:sizes[name],withoutEnlargement:true})
+      .webp({quality:sheets[name]?88:84,alphaQuality:93,effort:5}).toBuffer();
+    let src;
+    if(pages){
+      const version=crypto.createHash('sha256').update(bytes).digest('hex').slice(0,10);
+      src='assets/'+name+'-'+version+'.webp';
+      fs.writeFileSync('../'+src,bytes);
+    }else src='data:image/webp;base64,'+bytes.toString('base64');
+    files[name]={src,width,height};
   }
   // The gable extends past its first grid cell. Keep it out of the apple tree.
   frames.tiles[4]=[28,380,349,311];
@@ -41,7 +55,7 @@ async function build(){
     .replace('/*SOURCE*/',()=>source)
     .replace('/*ATLAS*/',JSON.stringify(frames))
     .replace('/*IMAGES*/',JSON.stringify(files));
-  fs.writeFileSync('../星盾骑士-碎星岛.html',html);
+  fs.writeFileSync(pages?'../index.html':'../星盾骑士-碎星岛.html',html);
   console.log('Game size in bytes',Buffer.byteLength(html));
 }
 build().catch(error=>{console.error(error);process.exitCode=1});

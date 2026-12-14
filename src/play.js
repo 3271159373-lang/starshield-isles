@@ -127,7 +127,7 @@ function breakBlock(pos){
 function useAction(){
   const p=hero;
   if(p.attack>0||p.guard>0||p.knock>0)return;
-  const tapped=pointer?.active;
+  const tapped=pointer&&pointer.active;
   const enemy=nearestEnemy();
   const target=targetBlock();
   if(tapped&&!target)return;
@@ -196,7 +196,7 @@ function updateHero(dt){
     }
   }else p.chargeTime=0;
   if(axis&&p.guard===0&&p.attack===0)p.dir=axis;
-  if(down('attack')||pointer?.active||down('digDown'))useAction();
+  if(down('attack')||(pointer&&pointer.active)||down('digDown'))useAction();
   if(p.attack>0&&!p.hit&&p.attack<p.duration*.56){
     p.hit=true;
     if(p.action==='mine')breakBlock(p.mining);

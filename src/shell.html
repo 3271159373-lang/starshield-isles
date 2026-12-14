@@ -8,16 +8,63 @@
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 html,body{margin:0;height:100%;overflow:hidden;background:#050d20;color:#ffe5ae;font:16px system-ui,sans-serif}
 body{display:grid;place-items:center;height:100vh;height:100dvh}
-canvas{aspect-ratio:16/9;display:block;width:min(100vw,177.7778vh);width:min(100vw,177.7778dvh);outline:0}
-#loading,aside{position:absolute;pointer-events:none;letter-spacing:3px}
+canvas{aspect-ratio:16/9;display:block;width:100vw;max-width:177.7778vh;max-width:177.7778dvh;outline:0}
+aside{position:absolute;pointer-events:none;letter-spacing:3px}
+#loading{position:fixed;top:0;bottom:0;left:0;right:0;z-index:2;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse at 50% 47%,#182d53,#061126 74%)}
+#loading strong{font-size:21px;letter-spacing:2px}
+#loading span{margin:12px 20px;color:#ccddf4;text-align:center;font-size:15px}
+#loading progress{width:min(64vw,290px);height:10px;accent-color:#ffcf68}
+#loading button{margin-top:14px;font:inherit;color:#302012;font-weight:bold;background:#ffd775;padding:12px 32px;border:2px solid #fff0c2;border-radius:9px;touch-action:manipulation}
 aside{display:none}
 @media(orientation:portrait){aside{display:block;bottom:12%;font-size:15px}}
 </style>
 </head>
 <body>
 <canvas id="island" width="1280" height="720" tabindex="0" aria-label="星盾骑士 · 碎星岛。回车开始，方向键移动，空格跳跃，J 攻击，K 盾冲，B 锻造，M 地图，Esc 暂停。"></canvas>
-<div id="loading">正在点亮星盾…</div>
+<div id="loading" role="status">
+  <strong>星盾骑士 · 碎星岛</strong>
+  <span id="status">正在启动游戏…</span>
+  <progress id="progressBar" max="10"></progress>
+  <button type="button" id="retry" hidden>重新加载</button>
+  <noscript>请在 Safari 中打开并允许 JavaScript 运行。</noscript>
+</div>
 <aside>横过手机，开启冒险</aside>
+<script>
+// This bootstrap must also run when the browser cannot parse the game script.
+var gameLoader=(function(){
+  var panel=document.getElementById('loading');
+  var status=document.getElementById('status');
+  var progress=document.getElementById('progressBar');
+  var retry=document.getElementById('retry');
+  var timer;
+  function show(){
+    if(!panel.parentNode)document.body.appendChild(panel);
+  }
+  function fail(message){
+    clearTimeout(timer);
+    show();
+    status.textContent=message+'。若仍打不开，请在 Safari 中打开。';
+    retry.hidden=false;
+    progress.hidden=true;
+  }
+  function wait(message,count,total){
+    if(!retry.hidden)return;
+    clearTimeout(timer);
+    show();
+    status.textContent=message+'  '+count+' / '+total;
+    progress.max=total;
+    progress.value=count;
+    timer=setTimeout(function(){fail('加载超时，请检查网络后重试')},30000);
+  }
+  retry.onclick=function(){
+    var url=new URL(location.href);
+    url.searchParams.set('reload',Date.now());
+    location.replace(url.href);
+  };
+  timer=setTimeout(function(){fail('游戏启动超时')},18000);
+  return {wait:wait,fail:fail,hide:function(){clearTimeout(timer);panel.remove()}};
+})();
+</script>
 <script>
 'use strict';
 const canvas=document.getElementById('island');

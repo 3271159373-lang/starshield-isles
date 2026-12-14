@@ -28,8 +28,8 @@ function freshSave(){
 function readProgress(){
   try{
     const saved=JSON.parse(localStorage.getItem(storageKey));
-    if(saved?.version===1&&saved.zones?.length===3&&zones[saved.index]){
-      save=saved;save.cycle??=1;save.perks??=[];
+    if(saved&&saved.version===1&&saved.zones&&saved.zones.length===3&&zones[saved.index]){
+      save=saved;save.cycle=save.cycle||1;save.perks=save.perks||[];
     }
     const settings=JSON.parse(localStorage.getItem(storageKey+'.sound')||'{}');
     muted=!!settings.muted;mutedMusic=!!settings.mutedMusic;
@@ -99,7 +99,7 @@ function makeIsland(index,data){
   function carve(i,j,rx,ry){
     for(let x=i-rx;x<=i+rx;x++){
       for(let y=j-ry;y<=j+ry;y++){
-        if(((x-i)/rx)**2+((y-j)/ry)**2<=1&&map[y]?.[x]!==BEDROCK)map[y][x]=0;
+        if(((x-i)/rx)**2+((y-j)/ry)**2<=1&&map[y]&&map[y][x]!==BEDROCK)map[y][x]=0;
       }
     }
   }
@@ -243,8 +243,8 @@ function maxEnergy(){return 3+save.levels.shield}
 function resetHero(atSave){
   const pos=atSave?save.position:null;
   const x=center(world.fires[progress.checkpoint]);
-  hero={x:pos?.x??x,y:pos?.y??BASE*T-2,vx:0,vy:0,dir:1,ground:false,
-    hp:Math.min(maxHp(),pos?.hp??maxHp()),energy:Math.min(maxEnergy(),pos?.energy??maxEnergy()),
+  hero={x:pos?pos.x:x,y:pos?pos.y:BASE*T-2,vx:0,vy:0,dir:1,ground:false,
+    hp:Math.min(maxHp(),pos?pos.hp:maxHp()),energy:Math.min(maxEnergy(),pos?pos.energy:maxEnergy()),
     walk:0,immune:0,guard:0,dash:0,shieldCd:0,attack:0,hit:false,action:'',combo:0,
     mining:null,aim:null,coyote:0,jumps:0,knock:0,buffer:0,comboTime:0,chargeTime:0};
   if(withinSolid(hero.x,hero.y,18,77)){
